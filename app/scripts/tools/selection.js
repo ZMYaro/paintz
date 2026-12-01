@@ -7,7 +7,7 @@
  */
 function SelectionTool(cxt, preCxt) {
 	Tool.apply(this, arguments);
-	this._outline = new FloatingRegion();
+	this._outline = new FloatingRegion({rotatable: true});
 	this._trailMode = false;
 	
 	this._toolbar = toolbar.toolboxes.floatingSelectionToolbar;
@@ -24,7 +24,9 @@ SelectionTool.prototype.TOOLBAR_MIN_Y = -68;
 /** @constant {Number} The x-offset of the floating selection toolbar from the selection's left side */
 SelectionTool.prototype.TOOLBAR_OFFSET_X = 8;
 /** @constant {Number} The y-offset of the floating selection toolbar from the selection's top side */
-SelectionTool.prototype.TOOLBAR_OFFSET_Y = -68;
+SelectionTool.prototype.TOOLBAR_OFFSET_Y = -100;
+/** @constant {Number} The y-offset of the floating selection toolbar from the selection's bottom side, when shown below it */
+SelectionTool.prototype.TOOLBAR_BELOW_OFFSET_Y = 16;
 
 /**
  * @override
@@ -63,6 +65,8 @@ SelectionTool.prototype.start = function (pointerState) {
 				// If the Shift key is pressed without the Ctrl key, use trail mode.
 				this._trailMode = true;
 			}
+		} else if (this._outline.drag.type === 'rotate') {
+			this._preCxt.canvas.style.cursor = 'grabbing';
 		} else {
 			this._preCxt.canvas.style.cursor = this._outline.drag.type + '-resize';
 		}
@@ -112,7 +116,9 @@ SelectionTool.prototype.move = function (pointerState) {
 	
 	if (this._outline.drag) {
 		this._outline.handleDragMove(pointerState);
-		if (this._outline.drag.type === 'move') {
+		if (this._outline.drag.type === 'rotate') {
+			this._canvasDirty = true;
+		} else if (this._outline.drag.type === 'move') {
 			this._updateSelectionContentToOutline();
 			this._canvasDirty = true;
 		}
@@ -177,6 +183,13 @@ SelectionTool.prototype.update = function () {
 		return;
 	}
 	
+	if (this._outline.drag && this._outline.drag.type === 'rotate') {
+		// Show a live preview of the rotated selection.
+		this._drawRotatedSelectionPreview(this._outline.rotation);
+		this._canvasDirty = false;
+		return;
+	}
+	
 	this.redrawSelection();
 	
 	if (this._trailMode) {
@@ -208,8 +221,19 @@ SelectionTool.prototype.end = function (pointerState) {
 	if (this._outline.drag) {
 		// If there is outline drag data, tell the floating region to
 		// finish, and then update the image data.
+		var wasRotating = (this._outline.drag.type === 'rotate'),
+			rotationAngle = this._outline.rotation;
 		this._outline.handleDragEnd();
-		this._updateSelectionContentToOutline();
+		if (wasRotating) {
+			// Bake the rotation into the selection content.
+			this._outline.rotation = 0;
+			if (rotationAngle % 360 !== 0) {
+				this._rotateSelectionContent(rotationAngle);
+			}
+			this._updateSelectionUI();
+		} else {
+			this._updateSelectionContentToOutline();
+		}
 		this._outline.show();
 		this._trailMode = false;
 	} else {
@@ -601,6 +625,87 @@ SelectionTool.prototype.rotate = function (clockwise) {
 };
 
 /**
+ * @private
+ * Rotate the selection content by an arbitrary angle about its center.
+ * The selection's bounding box grows to fit the rotated content.
+ * @param {Number} degrees - The angle to rotate by, clockwise, in degrees
+ */
+SelectionTool.prototype._rotateSelectionContent = function (degrees) {
+	if (!this._selection || !this._selection.content.opaqueData) {
+		return;
+	}
+	
+	var content = this._selection.content,
+		radians = degrees * Math.PI / 180,
+		absCos = Math.abs(Math.cos(radians)),
+		absSin = Math.abs(Math.sin(radians)),
+		// Round away floating-point noise (e.g. cos(90°) ≈ 6e-17) before computing the new size.
+		newWidth = Math.max(1, Math.round(Math.round((content.width * absCos + content.height * absSin) * 1e6) / 1e6)),
+		newHeight = Math.max(1, Math.round(Math.round((content.width * absSin + content.height * absCos) * 1e6) / 1e6)),
+		centerX = content.x + (content.width / 2),
+		centerY = content.y + (content.height / 2);
+	
+	// Copy the selection to the cursor canvas.
+	cursorCanvas.width = content.width;
+	cursorCanvas.height = content.height;
+	cursorCxt.putImageData(content.opaqueData, 0, 0);
+	
+	// Draw it rotated to a temporary canvas sized to the new bounding box.
+	var rotationCanvas = document.createElement('canvas');
+	rotationCanvas.width = newWidth;
+	rotationCanvas.height = newHeight;
+	var rotationCxt = rotationCanvas.getContext('2d');
+	// Keep hard pixel edges (consistent with the other PaintZ tools).
+	rotationCxt.imageSmoothingEnabled = false;
+	rotationCxt.translate(newWidth / 2, newHeight / 2);
+	rotationCxt.rotate(radians);
+	rotationCxt.drawImage(cursorCanvas, -content.width / 2, -content.height / 2);
+	
+	// Save that as the new selection, centered where the old one was.
+	content.opaqueData = rotationCxt.getImageData(0, 0, newWidth, newHeight);
+	content.width = newWidth;
+	content.height = newHeight;
+	content.x = Math.round(centerX - (newWidth / 2));
+	content.y = Math.round(centerY - (newHeight / 2));
+	
+	// Reapply transparency.
+	this.setTransparentBackground();
+	
+	// Note the selection was transformed.
+	this._selection.transformed = true;
+};
+
+/**
+ * @private
+ * Draw a preview of the selection rotated about its center, without modifying the selection.
+ * @param {Number} degrees - The angle to rotate by, clockwise, in degrees
+ */
+SelectionTool.prototype._drawRotatedSelectionPreview = function (degrees) {
+	if (!this._selection || !this._selection.content.data) {
+		return;
+	}
+	var content = this._selection.content;
+	
+	Utils.clearCanvas(this._preCxt);
+	
+	if (this._selection.firstMove) {
+		// Cover where the selection was taken from.
+		this._drawSelectionStartCover();
+	}
+	
+	cursorCanvas.width = content.width;
+	cursorCanvas.height = content.height;
+	cursorCxt.putImageData(content.data, 0, 0);
+	
+	this._preCxt.save();
+	this._preCxt.imageSmoothingEnabled = false;
+	this._preCxt.translate(content.x + (content.width / 2), content.y + (content.height / 2));
+	this._preCxt.rotate(degrees * Math.PI / 180);
+	this._preCxt.drawImage(cursorCanvas, -content.width / 2, -content.height / 2);
+	this._preCxt.restore();
+};
+
+/**
  * Move the selection by the amount.  Ignore the nudge if the selection is being dragged.
  * @param {Number} deltaX - The amount to nudge the selection horizontally
  * @param {Number} deltaY - The amount to nudge the selection vertically
@@ -679,7 +784,14 @@ SelectionTool.prototype._updateSelectionUI = function () {
 		zoomedY = Math.floor(zoomManager.level * this._selection.content.y);
 	
 	this._toolbar.x = Math.max(this.TOOLBAR_MIN_X, zoomedX + this.TOOLBAR_OFFSET_X);
-	this._toolbar.y = Math.max(this.TOOLBAR_MIN_Y, zoomedY + this.TOOLBAR_OFFSET_Y);
+	var toolbarY = zoomedY + this.TOOLBAR_OFFSET_Y;
+	if (toolbarY < this.TOOLBAR_MIN_Y) {
+		// Not enough room above the selection without covering the
+		// rotation handle, so show the toolbar below the selection instead.
+		toolbarY = Math.ceil(zoomManager.level * (this._selection.content.y + this._selection.content.height)) +
+			this.TOOLBAR_BELOW_OFFSET_Y;
+	}
+	this._toolbar.y = toolbarY;
 	
 	this._outline.x = this._selection.content.x;
 	this._outline.y = this._selection.content.y;
