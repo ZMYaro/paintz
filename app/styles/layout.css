@@ -123,96 +123,150 @@ body {
 			resize: none;
 			cursor: text;
 		}
+		.floatingRegion.rotatable {
+			/* Rotate about the center of the region. */
+			-webkit-transform-origin: 50% 50%;
+			   -moz-transform-origin: 50% 50%;
+			    -ms-transform-origin: 50% 50%;
+			     -o-transform-origin: 50% 50%;
+			        transform-origin: 50% 50%;
+		}
 		.floatingRegion .resizeHandle,
 		.floatingRegion .resizeHandle:hover,
 		.floatingRegion .resizeHandle:focus {
 			position: absolute;
+			z-index: 1;
 			margin: 0;
 			padding: 0;
-			border: 0 none;
 			outline: 0 none;
-			width: 24px; /* Floating region grabbable margin */
-			height: 24px;
-			-webkit-border-radius: 12px; /* 0.5 * grabbable margin */
-			   -moz-border-radius: 12px;
-			        border-radius: 12px;
+			-webkit-box-sizing: border-box;
+			   -moz-box-sizing: border-box;
+			        box-sizing: border-box;
+			width: 8px; /* Resize handle size */
+			height: 8px;
+			border: 1px solid #3f51b5;
+			-webkit-border-radius: 1px;
+			   -moz-border-radius: 1px;
+			        border-radius: 1px;
 			background-color: white;
-			-webkit-box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.26), 0 1px 5px 0 rgba(0, 0, 0, 0.16);
-			   -moz-box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.26), 0 1px 5px 0 rgba(0, 0, 0, 0.16);
-			        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.26), 0 1px 5px 0 rgba(0, 0, 0, 0.16);
+			-webkit-box-shadow: 0 0 1px 0 rgba(0, 0, 0, 0.4);
+			   -moz-box-shadow: 0 0 1px 0 rgba(0, 0, 0, 0.4);
+			        box-shadow: 0 0 1px 0 rgba(0, 0, 0, 0.4);
 		}
+			.floatingRegion .resizeHandle::before {
+				/* Invisible, slightly larger hit area so the small handles stay easy to grab. */
+				content: '';
+				position: absolute;
+				left: -5px;
+				top: -5px;
+				right: -5px;
+				bottom: -5px;
+			}
 			.floatingRegion .resizeHandle:active,
 			.floatingRegion .resizeHandle.active {
-				background-color: #ebedf7; /* rgba(63, 81, 181, 0.1) over white */
-				-webkit-box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 5px 0 rgba(0, 0, 0, 0.16);
-				   -moz-box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 5px 0 rgba(0, 0, 0, 0.16);
-				        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 5px 0 rgba(0, 0, 0, 0.16);
+				background-color: #c5cae9;
 			}
-			.floatingRegion.hideHandles .resizeHandle {
+			.floatingRegion.hideHandles .resizeHandle,
+			.floatingRegion.hideHandles .rotateStem,
+			.floatingRegion.hideHandles .rotateLabel {
 				visibility: hidden;
 			}
 			.floatingRegion .resizeHandle.resizeNW {
-				left: -24px;
-				top: -24px;
+				left: -4px;
+				top: -4px;
 				cursor: nwse-resize;
 				cursor: nw-resize;
-				-webkit-border-bottom-right-radius: 0;
-				    -moz-border-radius-bottomright: 0;
-				        border-bottom-right-radius: 0;
 			}
 			.floatingRegion .resizeHandle.resizeN {
 				left: 45%;
-				left: calc(50% - 12px);
-				top: -24px;
+				left: calc(50% - 4px);
+				top: -4px;
 				cursor: ns-resize;
 				cursor: n-resize;
 			}
 			.floatingRegion .resizeHandle.resizeNE {
-				right: -24px;
-				bottom: 100%;
+				right: -4px;
+				top: -4px;
 				cursor: nesw-resize;
 				cursor: ne-resize;
-				-webkit-border-bottom-left-radius: 0;
-				    -moz-border-radius-bottomleft: 0;
-				        border-bottom-left-radius: 0;
 			}
 			.floatingRegion .resizeHandle.resizeE {
-				left: 100%;
+				right: -4px;
 				top: 45%;
-				top: calc(50% - 12px);
+				top: calc(50% - 4px);
 				cursor: ew-resize;
 				cursor: e-resize;
 			}
 			.floatingRegion .resizeHandle.resizeSE {
-				right: -24px;
-				bottom: -24px;
+				right: -4px;
+				bottom: -4px;
 				cursor: nwse-resize;
 				cursor: se-resize;
-				-webkit-border-top-left-radius: 0;
-				    -moz-border-radius-topleft: 0;
-				        border-top-left-radius: 0;
 			}
 			.floatingRegion .resizeHandle.resizeS {
 				left: 45%;
-				left: calc(50% - 12px);
-				bottom: -24px;
+				left: calc(50% - 4px);
+				bottom: -4px;
 				cursor: ns-resize;
 				cursor: s-resize;
 			}
 			.floatingRegion .resizeHandle.resizeSW {
-				left: -24px;
-				bottom: -24px;
+				left: -4px;
+				bottom: -4px;
 				cursor: nesw-resize;
 				cursor: sw-resize;
-				-webkit-border-top-right-radius: 0;
-				    -moz-border-radius-topright: 0;
-				        border-top-right-radius: 0;
 			}
 			.floatingRegion .resizeHandle.resizeW {
-				left: -24px;
-				top: 45%;	
-				top: calc(50% - 12px);
+				left: -4px;
+				top: 45%;
+				top: calc(50% - 4px);
+				cursor: ew-resize;
 				cursor: w-resize;
+			}
+			/* Rotation handle: a round knob above the top edge, joined by a stem. */
+			.floatingRegion .resizeHandle.rotateHandle {
+				left: 45%;
+				left: calc(50% - 5px);
+				top: -32px;
+				width: 10px;
+				height: 10px;
+				-webkit-border-radius: 50%;
+				   -moz-border-radius: 50%;
+				        border-radius: 50%;
+				cursor: grab;
+			}
+			.floatingRegion.rotating .resizeHandle.rotateHandle {
+				cursor: grabbing;
+				background-color: #c5cae9;
+			}
+			.floatingRegion .rotateStem {
+				position: absolute;
+				left: 50%;
+				top: -22px;
+				width: 0;
+				height: 18px;
+				border-left: 1px solid #3f51b5;
+				pointer-events: none;
+			}
+			.floatingRegion .rotateLabel {
+				display: none;
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				padding: 2px 6px;
+				-webkit-border-radius: 2px;
+				   -moz-border-radius: 2px;
+				        border-radius: 2px;
+				background-color: rgba(0, 0, 0, 0.7);
+				color: white;
+				font-size: 12px;
+				line-height: 16px;
+				white-space: nowrap;
+				pointer-events: none;
+				z-index: 2;
+			}
+			.floatingRegion.rotating .rotateLabel {
+				display: block;
 			}
 
 .floatingToolbar {

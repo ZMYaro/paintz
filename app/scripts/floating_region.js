@@ -2,14 +2,20 @@
 
 /**
  * Create a new FloatingRegion instance.
+ * @param {Object} [options]
+ * @param {Boolean} [options.rotatable] - Whether the region should have a rotation handle
  */
-function FloatingRegion() {
+function FloatingRegion(options) {
+	options = options || {};
 	this._x =
 		this._y =
 		this._width =
 		this._height = 0;
+	/** @private {Number} The current rotation of the region, in degrees (clockwise) */
+	this._rotation = 0;
 	this._interactable = true;
 	this._showHandles = true;
+	this.rotatable = !!options.rotatable;
 	
 	this.drag;
 	
@@ -18,6 +24,10 @@ function FloatingRegion() {
 	this.element.setAttribute('touch-action', 'none');
 	
 	this._addDragHandles();
+	if (this.rotatable) {
+		this.element.classList.add('rotatable');
+		this._addRotationHandle();
+	}
 	
 	// Use the pointer handlers for tools when the region gets moved or resized.
 	this.element.addEventListener('pointerdown', this.handleDragStart.bind(this), false);
@@ -83,6 +93,20 @@ Object.defineProperties(FloatingRegion.prototype, {
 			this._interactable = value;
 		}
 	},
+	rotation: {
+		get: function () {
+			return this._rotation;
+		},
+		set: function (value) {
+			this._rotation = value;
+			this._updateTransform();
+			if (this._rotationLabel) {
+				var displayValue = Math.round(value * 10) / 10;
+				this._rotationLabel.textContent = displayValue + '\u00b0';
+				this._rotationLabel.style.transform = 'translate(-50%, -50%) rotate(' + (-value) + 'deg)';
+			}
+		}
+	},
 	showHandles: {
 		get: function () {
 			return this._showHandles;
@@ -113,6 +137,27 @@ FloatingRegion.prototype._addDragHandles = function () {
 
 /**
  * @private
+ * Create and append the rotation handle (with its stem and angle label).
+ */
+FloatingRegion.prototype._addRotationHandle = function () {
+	var stem = document.createElement('div');
+	stem.className = 'rotateStem';
+	this.element.appendChild(stem);
+	
+	var rotateHandle = document.createElement('button');
+	rotateHandle.className = 'resizeHandle rotateHandle';
+	rotateHandle.dataset.direction = 'rotate';
+	rotateHandle.title = 'Rotate (Ctrl: 15\u00b0 steps, Ctrl+Shift: 1\u00b0 steps)';
+	rotateHandle.addEventListener('pointerdown', this.handleDragStart.bind(this), false);
+	this.element.appendChild(rotateHandle);
+	
+	this._rotationLabel = document.createElement('span');
+	this._rotationLabel.className = 'rotateLabel';
+	this.element.appendChild(this._rotationLabel);
+};
+
+/**
+ * @private
  * Update the region's CSS translation to the current x- and y-values.
  */
 FloatingRegion.prototype._updateTransform = function () {
@@ -124,7 +169,8 @@ FloatingRegion.prototype._updateTransform = function () {
 		this.element.style.MozTransform =
 		this.element.style.MsTransform =
 		this.element.style.OTransform =
-		this.element.style.transform = 'translate(' + zoomedX + 'px, ' + zoomedY + 'px)';
+		this.element.style.transform = 'translate(' + zoomedX + 'px, ' + zoomedY + 'px)' +
+			(this._rotation ? ' rotate(' + this._rotation + 'deg)' : '');
 };
 
 /**
@@ -150,7 +196,11 @@ FloatingRegion.prototype.handleDragStart = function (ev) {
 		// otherwise, the entire region is being dragged.
 		type: ev.currentTarget.dataset.direction || 'move'
 	};
-	if (ev.currentTarget.dataset.direction) {
+	if (this.drag.type === 'rotate') {
+		this.drag.initial.rotation = this._rotation;
+		this.element.classList.add('rotating');
+		this.element.style.cursor = 'grabbing';
+	} else if (ev.currentTarget.dataset.direction) {
 		this.element.style.cursor = ev.currentTarget.dataset.direction + '-resize';
 	} else {
 		this.element.style.removeProperty('cursor');
@@ -171,6 +221,31 @@ FloatingRegion.prototype.handleDragMove = function (pointerState) {
 		x: pointerState.x - this.drag.pointerStart.x,
 		y: pointerState.y - this.drag.pointerStart.y
 	};
+	
+	// Handle dragging the rotation handle.
+	if (this.drag.type === 'rotate') {
+		var dx = pointerState.x - this.drag.initial.centerX,
+			dy = pointerState.y - this.drag.initial.centerY;
+		if (dx === 0 && dy === 0) {
+			return;
+		}
+		// 0° when the handle points straight up, increasing clockwise.
+		var angle = (Math.atan2(dy, dx) * 180 / Math.PI) + 90;
+		if (pointerState.ctrlKey && pointerState.shiftKey) {
+			// Ctrl+Shift: snap to 1° steps.
+			angle = Math.round(angle);
+		} else if (pointerState.ctrlKey) {
+			// Ctrl: snap to 15° steps.
+			angle = Math.round(angle / 15) * 15;
+		}
+		// Normalize to (-180, 180].
+		angle = ((angle % 360) + 360) % 360;
+		if (angle > 180) {
+			angle -= 360;
+		}
+		this.rotation = angle;
+		return;
+	}
 	
 	// Handle dragging to move the entire selection.
 	if (this.drag.type === 'move') {
@@ -264,6 +339,7 @@ FloatingRegion.prototype.handleDragEnd = function () {
 		return;
 	}
 	delete this.drag;
+	this.element.classList.remove('rotating');
 	this.element.style.removeProperty('cursor');
 };
 
@@ -297,6 +373,7 @@ FloatingRegion.prototype.addToDOM = function () {
 FloatingRegion.prototype.removeFromDOM = function () {
 	// End any ongoing drag if in progress.
 	this.handleDragEnd();
+	this.rotation = 0;
 	if (canvasPositioner.contains(this.element)) {
 		try {
 			// Wrapping in a try block because sometimes contains incorrectly returns true for the text tool.
